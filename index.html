@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نظام الحضور والغياب</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0f1117;
+    font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+    direction: rtl;
+    color: #e8e8e8;
+    min-height: 100vh;
+  }
+  .header {
+    background: linear-gradient(135deg, #1a1f2e, #16213e);
+    border-bottom: 1px solid #2a3a5c;
+    padding: 0 20px;
+    box-shadow: 0 4px 20px #00000055;
+    position: sticky; top: 0; z-index: 50;
+  }
+  .header-top { display: flex; align-items: center; gap: 12px; padding: 16px 0 0; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: linear-gradient(135deg, #4f8ef7, #7b5ea7);
+    display: flex; align-items: center; justify-content: center; font-size: 20px;
+  }
+  .sync-badge {
+    margin-right: auto;
+    padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700;
+  }
+  .sync-ok { background: #0d2a1a; color: #3ddc84; }
+  .sync-err { background: #3a0d0d; color: #ff5555; }
+  .sync-load { background: #1a2a3a; color: #4f8ef7; }
+  .tabs { display: flex; gap: 4px; margin-top: 12px; overflow-x: auto; }
+  .tab {
+    padding: 10px 16px; border: none; background: transparent; color: #6a80a8;
+    border-radius: 10px 10px 0 0; cursor: pointer;
+    font-size: 13px; white-space: nowrap; transition: all 0.2s;
+  }
+  .tab.active { background: linear-gradient(135deg, #4f8ef7, #7b5ea7); color: #fff; font-weight: 700; }
+  .content { max-width: 860px; margin: 0 auto; padding: 24px 16px; }
+  .card {
+    background: linear-gradient(135deg, #1e2a42, #1a2035);
+    border: 1px solid #2a3a5c; border-radius: 16px; padding: 20px; margin-bottom: 16px;
+  }
+  .card h3 { font-size: 14px; color: #c8d8f0; margin-bottom: 14px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input, select {
+    flex: 1; padding: 10px 14px; border-radius: 10px; border: 1px solid #2a3a5c;
+    background: #151b2a; color: #e8e8e8;
+    font-size: 14px; outline: none; min-width: 120px;
+  }
+  input::placeholder { color: #4a5a7a; }
+  .btn {
+    padding: 10px 18px; border: none; border-radius: 10px; cursor: pointer;
+    font-size: 14px; font-weight: 700; transition: opacity 0.15s; white-space: nowrap;
+  }
+  .btn:hover { opacity: 0.85; }
+  .btn-primary { background: linear-gradient(135deg, #4f8ef7, #7b5ea7); color: #fff; }
+  .btn-secondary { background: #1e2a42; color: #4f8ef7; border: 1px solid #2a3a5c; }
+  .btn-danger { background: linear-gradient(135deg, #c0392b, #8e1010); color: #fff; }
+  .item {
+    background: linear-gradient(135deg, #1e2a42, #1a2035);
+    border: 1px solid #2a3a5c; border-radius: 12px; padding: 14px 18px;
+    margin-bottom: 10px; display: flex; align-items: center;
+    justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  }
+  .item.closed { opacity: 0.6; }
+  .badge { padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+  .badge-green { background: #0d2a1a; color: #3ddc84; }
+  .badge-gray { background: #2a2a3a; color: #888; }
+  .empty { text-align: center; padding: 30px; color: #3a4a6a; font-size: 14px; }
+  .person-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+  .person-card {
+    background: linear-gradient(135deg, #1e2a42, #1a2035);
+    border: 1px solid #2a3a5c; border-radius: 12px; padding: 14px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .avatar {
+    width: 36px; height: 36px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 15px; margin-left: 10px;
+  }
+  .status-btn {
+    padding: 7px 10px; border-radius: 8px; border: 1px solid #2a3a5c;
+    background: #1e2a42; color: #5a6a8a; cursor: pointer;
+    font-size: 12px; font-weight: 700; transition: all 0.15s;
+  }
+  .status-btn.present { background: #0d3a1a; color: #3ddc84; border-color: #3ddc84; }
+  .status-btn.absent { background: #3a0d0d; color: #ff5555; border-color: #ff5555; }
+  .status-btn.late { background: #2a2a00; color: #ffdd55; border-color: #ffdd55; }
+  .session-row {
+    background: #1a1f2e; border: 1px solid #2a3a5c; border-radius: 10px;
+    padding: 12px 16px; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+  .overlay {
+    display: none; position: fixed; inset: 0; background: #00000099;
+    z-index: 100; align-items: center; justify-content: center; padding: 20px;
+  }
+  .overlay.show { display: flex; }
+  .modal {
+    background: #161b28; border-radius: 18px; padding: 24px; width: 100%; max-width: 640px;
+    border: 1px solid #2a3a5c; box-shadow: 0 20px 60px #00000077; max-height: 90vh; overflow-y: auto;
+  }
+  .modal-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { padding: 10px 12px; text-align: center; color: #6a80a8; font-weight: 700; border-bottom: 1px solid #2a3a5c; background: #1e2a42; }
+  td { padding: 11px 12px; text-align: center; border-bottom: 1px solid #1e2a42; }
+  .bar-wrap { display: flex; align-items: center; gap: 6px; justify-content: center; }
+  .bar-bg { width: 70px; height: 7px; background: #1e2a42; border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; }
+  .page { display: none; }
+  .page.active { display: block; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div style="max-width:860px;margin:0 auto">
+    <div class="header-top">
+      <div class="logo">📋</div>
+      <div>
+        <div style="font-weight:900;font-size:18px;color:#fff">نظام الحضور والغياب</div>
+        <div style="font-size:12px;color:#6a80a8"></div>
+      </div>
+      <span id="syncBadge" class="sync-badge sync-load">⏳ جاري الاتصال...</span>
+    </div>
+    <div class="tabs">
+      <button class="tab active" onclick="showTab(0)">📚 المناهج</button>
+      <button class="tab" onclick="showTab(1)">👥 الأشخاص</button>
+      <button class="tab" onclick="showTab(2)">✅ تسجيل الحضور</button>
+      <button class="tab" onclick="showTab(3)">📊 التقارير</button>
+    </div>
+  </div>
+</div>
+
+<div class="content">
+  <div class="page active" id="page0"><div class="card"><div style="text-align:center;padding:30px;color:#4f8ef7">⏳ جاري التحميل...</div></div></div>
+  <div class="page" id="page1"></div>
+  <div class="page" id="page2"></div>
+  <div class="page" id="page3"></div>
+</div>
+
+<div class="overlay" id="overlay" onclick="closeModal()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div>
+        <h2 id="modalTitle" style="font-size:18px;font-weight:900"></h2>
+        <p id="modalSub" style="color:#6a80a8;font-size:13px;margin-top:6px"></p>
+      </div>
+      <button onclick="closeModal()" style="background:#2a3a5c;border:none;color:#aaa;border-radius:8px;width:32px;height:32px;cursor:pointer;font-size:16px">✕</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getDatabase, ref, set, onValue, push, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyC3v4PYBkZSDLSwrp5HPoziBeLrWZtN5-4",
+  authDomain: "attendance-9de44.firebaseapp.com",
+  databaseURL: "https://attendance-9de44-default-rtdb.firebaseio.com",
+  projectId: "attendance-9de44",
+  storageBucket: "attendance-9de44.firebasestorage.app",
+  messagingSenderId: "9726636907",
+  appId: "1:9726636907:web:f75f2f1c6d5a7e9cf5122e"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+let data = { curricula: {}, persons: {}, sessions: {} };
+let activeSession = null;
+let sessionRecords = {};
+const colors = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c','#e67e22','#e91e63'];
+
+function setSyncBadge(status) {
+  const el = document.getElementById('syncBadge');
+  if (status === 'ok') { el.className = 'sync-badge sync-ok'; el.textContent = '✅ '; }
+  else if (status === 'err') { el.className = 'sync-badge sync-err'; el.textContent = '❌ غير متصل'; }
+  else { el.className = 'sync-badge sync-load'; el.textContent = '⏳ جاري الاتصال...'; }
+}
+
+// Listen to Firebase realtime
+onValue(ref(db, '/'), (snapshot) => {
+  const val = snapshot.val();
+  data = {
+    curricula: val?.curricula || {},
+    persons: val?.persons || {},
+    sessions: val?.sessions || {}
+  };
+  setSyncBadge('ok');
+  render();
+}, (error) => {
+  setSyncBadge('err');
+});
+
+function getCurricula() { return Object.entries(data.curricula).map(([id, v]) => ({ id, ...v })); }
+function getPersons() { return Object.entries(data.persons).map(([id, v]) => ({ id, ...v })); }
+function getSessions() { return Object.entries(data.sessions).map(([id, v]) => ({ id, ...v })); }
+
+// ===== TABS =====
+window.showTab = function(i) {
+  document.querySelectorAll('.page').forEach((p, idx) => p.classList.toggle('active', idx === i));
+  document.querySelectorAll('.tab').forEach((t, idx) => t.classList.toggle('active', idx === i));
+  render();
+}
+
+// ===== RENDER =====
+function render() {
+  renderCurricula();
+  renderPersons();
+  renderSessionTab();
+  renderReports();
+}
+
+// --- Curricula ---
+function renderCurricula() {
+  const el = document.getElementById('page0');
+  const curricula = getCurricula();
+  const sessions = getSessions();
+  let html = `<div class="card">
+    <h3>إضافة منهج جديد</h3>
+    <div class="row">
+      <input id="currName" placeholder="اسم المنهج">
+      <input id="currDesc" placeholder="وصف (اختياري)" style="flex:2">
+      <button class="btn btn-primary" onclick="addCurriculum()">➕ إضافة</button>
+    </div>
+  </div>`;
+  if (!curricula.length) { html += '<div class="empty">لا توجد مناهج بعد</div>'; }
+  else {
+    html += curricula.map(c => {
+      const sessCount = sessions.filter(s => s.curriculumId === c.id).length;
+      return `<div class="item ${c.closed?'closed':''}">
+        <div>
+          <div style="font-weight:700;font-size:15px">${c.name}</div>
+          ${c.desc ? `<div style="color:#6a80a8;font-size:13px;margin-top:4px">${c.desc}</div>` : ''}
+          <div style="color:#4f8ef7;font-size:12px;margin-top:6px">${sessCount} جلسة</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          ${!c.closed ? `<button class="btn btn-danger" onclick="closeCurriculum('${c.id}')">🏁 إنهاء المنهج</button>` : ''}
+          <button class="btn btn-secondary" onclick="showReport('${c.id}')">📊 التقرير</button>
+          <span class="badge ${c.closed?'badge-gray':'badge-green'}">${c.closed?'منتهي':'جاري'}</span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  el.innerHTML = html;
+}
+
+window.addCurriculum = function() {
+  const name = document.getElementById('currName').value.trim();
+  if (!name) return;
+  const newRef = push(ref(db, 'curricula'));
+  set(newRef, { name, desc: document.getElementById('currDesc').value.trim(), closed: false });
+  document.getElementById('currName').value = '';
+  document.getElementById('currDesc').value = '';
+}
+
+window.closeCurriculum = function(id) {
+  if (!confirm('هتنهي المنهج ده؟')) return;
+  update(ref(db, 'curricula/' + id), { closed: true });
+  showReport(id);
+}
+
+// --- Persons ---
+function renderPersons() {
+  const el = document.getElementById('page1');
+  const persons = getPersons();
+  let html = `<div class="card">
+    <h3>إضافة شخص</h3>
+    <div class="row">
+      <input id="personName" placeholder="اسم الشخص">
+      <button class="btn btn-primary" onclick="addPerson()">➕ إضافة</button>
+    </div>
+  </div>`;
+  if (!persons.length) { html += '<div class="empty">لا يوجد أشخاص بعد</div>'; }
+  else {
+    html += `<div class="person-grid">${persons.map((p, i) =>
+      `<div class="person-card">
+        <div style="display:flex;align-items:center">
+          <div class="avatar" style="background:${colors[i%colors.length]}">${p.name[0]}</div>
+          <span style="font-weight:600">${p.name}</span>
+        </div>
+        <button onclick="deletePerson('${p.id}')" style="background:none;border:none;color:#ff5555;cursor:pointer;font-size:16px">🗑️</button>
+      </div>`
+    ).join('')}</div>`;
+  }
+  el.innerHTML = html;
+}
+
+window.addPerson = function() {
+  const name = document.getElementById('personName').value.trim();
+  if (!name) return;
+  const newRef = push(ref(db, 'persons'));
+  set(newRef, { name });
+  document.getElementById('personName').value = '';
+}
+
+window.deletePerson = function(id) {
+  if (!confirm('هتحذف الشخص ده؟')) return;
+  set(ref(db, 'persons/' + id), null);
+}
+
+// --- Session ---
+function renderSessionTab() {
+  const el = document.getElementById('page2');
+  const activeCurricula = getCurricula().filter(c => !c.closed);
+  const sessions = getSessions();
+  const persons = getPersons();
+
+  if (activeSession) {
+    const c = getCurricula().find(x => x.id === activeSession.curriculumId);
+    el.innerHTML = `<div class="card">
+      <h3>تسجيل الحضور — ${c ? c.name : ''}</h3>
+      <div style="color:#6a80a8;font-size:13px;margin-bottom:14px">📅 ${activeSession.date}${activeSession.week ? ` | الأسبوع ${activeSession.week}` : ''}</div>
+      <div id="attendanceList">${renderAttendanceRows()}</div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn btn-primary" onclick="saveSession()">💾 حفظ الجلسة</button>
+        <button class="btn btn-secondary" onclick="cancelSession()">إلغاء</button>
+      </div>
+    </div>`;
+    return;
+  }
+
+  let html = `<div class="card">
+    <h3>بدء جلسة حضور جديدة</h3>
+    <div class="row" style="margin-bottom:10px">
+      <select id="sessCurr">
+        <option value="">اختر المنهج</option>
+        ${activeCurricula.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+      </select>
+      <input type="date" id="sessDate">
+      <input id="sessWeek" placeholder="رقم الأسبوع (اختياري)" style="max-width:180px">
+    </div>
+    <button class="btn btn-primary" onclick="startSession()">▶️ بدء تسجيل الحضور</button>
+  </div>`;
+
+  const recent = [...sessions].reverse().slice(0, 5);
+  if (recent.length) {
+    html += `<h3 style="color:#6a80a8;font-size:13px;margin-bottom:10px">الجلسات المسجلة مؤخراً</h3>`;
+    html += recent.map(s => {
+      const c = getCurricula().find(x => x.id === s.curriculumId);
+      const records = Object.values(s.records || {});
+      const present = records.filter(r => r === 'حاضر' || r.status === 'حاضر').length;
+      const absent = records.filter(r => r === 'غائب' || r.status === 'غائب').length;
+      const late = records.filter(r => r === 'متأخر' || r.status === 'متأخر').length;
+      return `<div class="session-row">
+        <div>
+          <span style="font-weight:700">${c ? c.name : '؟'}</span>
+          <span style="color:#6a80a8;font-size:13px;margin-right:8px">${s.date}</span>
+          ${s.week ? `<span style="color:#4f8ef7;font-size:12px">أسبوع ${s.week}</span>` : ''}
+        </div>
+        <div style="display:flex;gap:12px;font-size:13px">
+          <span style="color:#3ddc84">✅ ${present}</span>
+          <span style="color:#ff5555">❌ ${absent}</span>
+          ${late ? `<span style="color:#ffdd55">⏰ ${late}</span>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  }
+  el.innerHTML = html;
+}
+
+function renderAttendanceRows() {
+  return getPersons().map(p =>
+    `<div style="display:flex;align-items:center;justify-content:space-between;background:#151b2a;border-radius:10px;padding:12px 14px;margin-bottom:8px;border:1px solid #2a3a5c;flex-wrap:wrap;gap:8px">
+      <span style="font-weight:600">${p.name}</span>
+      <div style="display:flex;gap:6px">
+        <button class="status-btn ${sessionRecords[p.id]==='حاضر'?'present':''}" onclick="setStatus('${p.id}','حاضر')">✅ حاضر</button>
+        <button class="status-btn ${sessionRecords[p.id]==='غائب'?'absent':''}" onclick="setStatus('${p.id}','غائب')">❌ غائب</button>
+        <button class="status-btn ${sessionRecords[p.id]==='متأخر'?'late':''}" onclick="setStatus('${p.id}','متأخر')">⏰ متأخر</button>
+      </div>
+    </div>`
+  ).join('');
+}
+
+window.startSession = function() {
+  const currId = document.getElementById('sessCurr').value;
+  const date = document.getElementById('sessDate').value;
+  if (!currId) { alert('اختر المنهج'); return; }
+  if (!date) { alert('اختر التاريخ'); return; }
+  if (!getPersons().length) { alert('أضف أشخاص أولاً'); return; }
+  activeSession = { curriculumId: currId, date, week: document.getElementById('sessWeek').value };
+  sessionRecords = {};
+  getPersons().forEach(p => sessionRecords[p.id] = 'حاضر');
+  renderSessionTab();
+}
+
+window.setStatus = function(personId, status) {
+  sessionRecords[personId] = status;
+  document.getElementById('attendanceList').innerHTML = renderAttendanceRows();
+}
+
+window.saveSession = function() {
+  const newRef = push(ref(db, 'sessions'));
+  set(newRef, {
+    ...activeSession,
+    records: sessionRecords
+  });
+  activeSession = null;
+  sessionRecords = {};
+  renderSessionTab();
+}
+
+window.cancelSession = function() {
+  activeSession = null;
+  renderSessionTab();
+}
+
+// --- Reports ---
+function renderReports() {
+  const el = document.getElementById('page3');
+  const curricula = getCurricula();
+  const sessions = getSessions();
+  if (!curricula.length) { el.innerHTML = '<div class="empty">لا توجد مناهج بعد</div>'; return; }
+  el.innerHTML = `<h3 style="color:#6a80a8;font-size:13px;margin-bottom:12px">اختر منهجاً لعرض تقريره</h3>` +
+    curricula.map(c => {
+      const sessCount = sessions.filter(s => s.curriculumId === c.id).length;
+      return `<div class="item">
+        <div>
+          <span style="font-weight:700">${c.name}</span>
+          <span class="badge ${c.closed?'badge-gray':'badge-green'}" style="margin-right:8px">${c.closed?'منتهي':'جاري'}</span>
+          <div style="color:#6a80a8;font-size:12px;margin-top:4px">${sessCount} جلسة</div>
+        </div>
+        <button class="btn btn-secondary" onclick="showReport('${c.id}')">📊 عرض التقرير</button>
+      </div>`;
+    }).join('');
+}
+
+window.showReport = function(currId) {
+  const c = getCurricula().find(x => x.id === currId);
+  const sessions = getSessions().filter(s => s.curriculumId === currId);
+  const persons = getPersons();
+  const report = {};
+  persons.forEach(p => report[p.id] = { name: p.name, حاضر: 0, غائب: 0, متأخر: 0 });
+  sessions.forEach(sess => {
+    const records = Object.entries(sess.records || {});
+    records.forEach(([personId, r]) => {
+      if (report[personId]) { var st = typeof r === "string" ? r : r.status; if (st) report[personId][st] = (report[personId][st] || 0) + 1; }
+    });
+  });
+  const rows = Object.values(report);
+
+  document.getElementById('modalTitle').textContent = `📊 تقرير: ${c.name}`;
+  document.getElementById('modalSub').textContent = `إجمالي الجلسات: ${sessions.length}`;
+
+  if (!rows.length) {
+    document.getElementById('modalBody').innerHTML = '<div class="empty">لا يوجد أشخاص</div>';
+  } else {
+    document.getElementById('modalBody').innerHTML = `<div style="overflow-x:auto"><table>
+      <thead><tr><th>الاسم</th><th>حاضر</th><th>غائب</th><th>متأخر</th><th>نسبة الحضور</th></tr></thead>
+      <tbody>${rows.map(r => {
+        const total = r.حاضر + r.غائب + r.متأخر;
+        const pct = total > 0 ? Math.round(((r.حاضر + r.متأخر) / total) * 100) : 0;
+        const color = pct >= 75 ? '#3ddc84' : pct >= 50 ? '#ffdd55' : '#ff5555';
+        return `<tr>
+          <td style="text-align:right;font-weight:700">${r.name}</td>
+          <td style="color:#3ddc84;font-weight:700">${r.حاضر}</td>
+          <td style="color:#ff5555;font-weight:700">${r.غائب}</td>
+          <td style="color:#ffdd55;font-weight:700">${r.متأخر}</td>
+          <td><div class="bar-wrap">
+            <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>
+            <span style="color:${color};font-weight:700;min-width:36px">${pct}%</span>
+          </div></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>`;
+  }
+  document.getElementById('overlay').classList.add('show');
+}
+
+window.closeModal = function() {
+  document.getElementById('overlay').classList.remove('show');
+}
+
+</script>
+</body>
+</html>
